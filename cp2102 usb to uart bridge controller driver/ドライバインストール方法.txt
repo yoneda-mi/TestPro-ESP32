@@ -1,0 +1,3 @@
+https://www.silabs.com/developer-tools/usb-to-uart-bridge-vcp-drivers?tab=downloads
+上記URLから「CP210x Universal Windows Driver」をダウンロード、解凍して
+silabser.inf を右クリックして「インストール」

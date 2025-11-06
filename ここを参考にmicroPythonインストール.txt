@@ -1,0 +1,4 @@
+https://note.com/nagisa_hoshimori/n/n4216015f20d0
+
+íAÇµ
+esptool -p COM3 flashi_id Å® esptool -p COM3 flash_id

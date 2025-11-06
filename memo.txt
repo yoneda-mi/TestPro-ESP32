@@ -1,0 +1,89 @@
+■COM3接続確認
+esptool -p com3 flash_id
+
+■フラッシュメモリ初期化
+esptool --port COM3 erase_flash
+
+
+■MicroPython ファーム書き込み
+esptool --chip ESP32 --port COM3 write_flash -z 0x1000 ESP32_GENERIC-20241025-v1.24.0.bin
+
+■MicroPython環境（管理者としてPowerShellを起動すること）
+thonny  
+
+ソースを変えてPlayしたら動作(RAM上)
+Ctrl+Cで停止させ、main.pyを右クリック、デバイスにアップロードしたら書き込まれる
+
+--------------
+ESP32-WROOM-32
+--------------
+I2C に使えるピンはデフォルトで以下の通りです。
+定数 ピン
+SDA  IO21
+SCL  IO22
+
+
+---------------------------------------------------------
+OLED displeja modulis 0.96" 128x64 I2C balts NFP1315-61AY
+---------------------------------------------------------
+Driver IC: SSD1315
+基盤には"0x78"と印刷されてていますが、実際は"0x3c"です
+
+------
+BMP280
+------
+アドレス0x76
+https://github.com/dafvid/micropython-bmp280 からbmp280.pyをダウンロード
+
+BMP280のおもなスペック
+
+電源電圧；1.71~3.6V
+温度測定範囲；-40～+85℃、分解能0.01℃
+気圧測定範囲；300～1100hPa、確度±1hPa、分解能0.12hPa
+インターフェース；SPI（データ転送速度最大10MHz）、I2C（データ転送速度最大3.4MHz）
+I2Cアドレス；0x76、0x77どちらかを選択
+
+裏から見て(基板は左)
+・VCC
+・GND
+・SCL …Serial Clock
+・SDA …Serial Data
+・CSB …ChipSelect VCCでI2C
+・SDO …プルダウン(GND)でデフォルトアドレス0x76、プルアップで0x77
+
+上から見て(基板は下側)
+・・・・・・
+S C S S G V
+D S D C N C
+O B A L D C
+
+from machine import Pin
+from machine import SoftI2C
+import time
+import os
+#import ssd1315
+
+print("OS=", os.uname())
+
+onboard_led = Pin(23, Pin.OUT)
+onboard_led2 = Pin(33, Pin.OUT)
+
+Pin(25, Pin.OUT, Pin.PULL_UP)
+Pin(26, Pin.OUT, Pin.PULL_UP)
+
+i2c = SoftI2C(scl=Pin(26), sda=Pin(25), freq=1000) # freq=400000
+d = i2c.scan()
+print("I2C=", d)
+
+while True:
+    onboard_led.on()
+    onboard_led2.off()
+    time.sleep(0.2)
+    onboard_led.off()
+    onboard_led2.on()
+    time.sleep(0.2)
+
+
+
+
+i2c.scan()で[60, 118]が返ってくる(0x3c, 0x76)
