@@ -1,18 +1,133 @@
-■COM3接続確認
-esptool -p com3 flash_id
-
-■フラッシュメモリ初期化
-esptool --port COM3 erase_flash
+ここを参考にした
+https://note.com/nagisa_hoshimori/n/n4216015f20d0
+但し esptool -p COM3 flashi_id → esptool -p COM3 flash_id
 
 
-■MicroPython ファーム書き込み
-esptool --chip ESP32 --port COM3 write_flash -z 0x1000 ESP32_GENERIC-20241025-v1.24.0.bin
+■esptoolのインストール(PowerShell(管理者)にて)
+pip install esptool              …新規の時
+pip install --upgrade esptool    …アップグレード
 
-■MicroPython環境（管理者としてPowerShellを起動すること）
-thonny  
 
-ソースを変えてPlayしたら動作(RAM上)
-Ctrl+Cで停止させ、main.pyを右クリック、デバイスにアップロードしたら書き込まれる
+■接続確認(PowerShell(管理者)にて)
+ESPボートとPCをUSB接続し
+esptool flash-id
+
+	---実行例-------------------------------
+	PS C:\Windows\System32> esptool flash-id
+	esptool v5.7.0
+	Connected to ESP32 on COM3:
+	Chip type:          ESP32-D0WDQ6 (revision v0.0)
+	Features:           Wi-Fi, BT, Dual Core + LP Core, Coding Scheme None
+	Crystal frequency:  40MHz
+	MAC:                30:ae:a4:04:eb:04
+	
+	Stub flasher running.
+	
+	Flash Memory Information:
+	=========================
+	Manufacturer: c8
+	Device: 4016
+	Detected flash size: 4MB
+	Flash voltage set by a strapping pin: 3.3V
+	
+	Hard resetting via RTS pin...
+	----------------------------------------
+
+
+■COM3接続確認(PowerShell(管理者)にて)
+esptool -p com3 flash-id
+
+	---実行例-------------------------------
+	PS C:\Windows\System32> esptool -p com3 flash-id
+	esptool v5.7.0
+	NOTE: Failed to get VID/PID of a device on com3: Cannot resolve VID/PID for 'com3': not listed by pyserial. The device may be unplugged or hidden from this process. Using standard reset sequence.
+	Connected to ESP32 on com3:
+	Chip type:          ESP32-D0WDQ6 (revision v0.0)
+	Features:           Wi-Fi, BT, Dual Core + LP Core, Coding Scheme None
+	Crystal frequency:  40MHz
+	NOTE: Failed to get VID/PID of a device on com3: Cannot resolve VID/PID for 'com3': not listed by pyserial. The device may be unplugged or hidden from this process. Using standard reset sequence.
+	MAC:                30:ae:a4:04:eb:04
+	
+	Stub flasher running.
+	
+	Flash Memory Information:
+	=========================
+	Manufacturer: c8
+	Device: 4016
+	Detected flash size: 4MB
+	Flash voltage set by a strapping pin: 3.3V
+	
+	Hard resetting via RTS pin...
+	----------------------------------------
+
+
+■フラッシュメモリ初期化(PowerShell(管理者)にて)
+esptool --port COM3 erase-flash
+
+	---実行例-------------------------------
+	PS C:\Windows\System32> esptool --port COM3 erase-flash
+	esptool v5.7.0
+	Connected to ESP32 on COM3:
+	Chip type:          ESP32-D0WDQ6 (revision v0.0)
+	Features:           Wi-Fi, BT, Dual Core + LP Core, Coding Scheme None
+	Crystal frequency:  40MHz
+	MAC:                30:ae:a4:04:eb:04
+	
+	Stub flasher running.
+	
+	Flash memory erased successfully in 10.0 seconds.
+	
+	Hard resetting via RTS pin...
+	----------------------------------------
+
+
+■MicroPython ファーム書き込み(PowerShell(管理者)にて)
+ファームは https://micropython.org/download/ESP32_GENERIC/ からダウンロード
+カレントディレクトリを移動しておき、そこに *.bin を置く
+(例) C:\Project\TestPro\ESP32\microPython
+
+esptool --chip ESP32 --port COM3 write-flash -z 0x1000 ESP32_GENERIC-20260824-v1.29.0.bin
+
+	---実行例-------------------------------
+	PS C:\Project\TestPro\ESP32\microPython> esptool --chip ESP32 --port COM3 write-flash -z 0x1000 ESP32_GENERIC-20260824-v1.29.0.bin
+	esptool v5.7.0
+	Connected to ESP32 on COM3:
+	Chip type:          ESP32-D0WDQ6 (revision v0.0)
+	Features:           Wi-Fi, BT, Dual Core + LP Core, Coding Scheme None
+	Crystal frequency:  40MHz
+	MAC:                30:ae:a4:04:eb:04
+	
+	Stub flasher running.
+	
+	Configuring flash size...
+	Flash will be erased from 0x00001000 to 0x001b6fff...
+	Wrote 1790544 bytes (1172437 compressed) at 0x00001000 in 105.0 seconds (136.5 kbit/s).
+	Hash of data verified.
+	
+	Hard resetting via RTS pin...
+	----------------------------------------
+
+
+■Thonnyのインストール(PowerShell(管理者)にて)
+python -m pip install thonny …新規の時
+pip install --upgrade thonny …アップグレード
+
+
+■MicroPython環境(PowerShell(管理者)にて)
+thonny
+
+--- thonnyにて -------------------------
+	画面右下で製品@COM番号を選択しておく
+	MicroPython (ESP32)・Silicon Labs CP210x USB to UART Bridge @ COM3
+	
+	ファイルを開く（このコンピュータ） C:\Project\TestPro\ESP32\main.py
+	メニュー＞表示＞ファイル
+	ファイル一覧の
+	bmp280.py を右クリックし、「/にアップロード」
+	ssd1306.py を右クリックし、「/にアップロード」
+	
+	ソースを変えてPlayしたら動作(RAM上)
+	シェルでCtrl+Cで停止させ、main.pyを右クリック、「/にアップロード」したら書き込まれる
 
 --------------
 ESP32-WROOM-32

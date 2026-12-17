@@ -7,7 +7,7 @@
 #        RTCが2000年だったら時刻合わせして、soft_resetするようにしてみた→廃止：いろいろやって解消した
 # 250107 クラス化
 # 250206 日付と月齢表示追加、レイアウト変更
-#  
+# 261216 画面の焼き付きが起こるので、表示切替方式にした
 import machine
 from machine import Pin, SoftI2C, RTC
 import time
@@ -52,11 +52,13 @@ GRP_Y0_TMP = 25   # グラフ中心気温
 GRP_Y0_PRS = 1015 # グラフ中心気圧
 GRP_A_TMP = 5     # グラフ傾き気温
 GRP_A_PRS = 1     # グラフ傾き気圧
-
+MAX_DSP = 3       # 画面数
 
 # モニタクラス
 class Monitor:
     def __init__(self):
+        self.dsp_no = 0         # 表示画面番号
+        self.dsp_tm = 0         # 表示タイマ
         self.h_tmp = [0] * OLED_W # 気温履歴
         self.h_prs = [0] * OLED_W # 気圧履歴
         self.sum_cnt = 0        # 履歴集計カウンタ
@@ -66,7 +68,7 @@ class Monitor:
         self.dbg_deg = 0        # デバッグ用角度
         
         self.weekday = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] # 曜日
-        
+
         self.ptn_hPa = [        # hPa表示パターン
             '*---**-----',
             '*---*-*--*-',
@@ -222,6 +224,21 @@ class Monitor:
         
         # SSD1306ディスプレイの初期化(画面128x64)
         self.gOled = SSD1306_I2C(OLED_W, OLED_H, self.i2c, addr=0x3C)
+
+        self.MOON_PERIOD = 29.530588 # 月の平均朔望周期（日）
+        # 時計の針を描画するための専用バッファ
+        # OLEDの画面サイズからバッファサイズを算出
+        w = self.gOled.width
+        h = self.gOled.height
+
+        self.hand_buffer = bytearray(w * ((h + 7) // 8))
+
+        self.hand_fb = framebuf.FrameBuffer(
+            self.hand_buffer,
+            w,
+            h,
+            framebuf.MONO_VLSB
+        )
 
         if DBG_GRP == 1:
             HIST_TIME = 1
@@ -411,6 +428,12 @@ class Monitor:
             else:
                 self.gOled.buffer[index] |= bit  # ピクセルが0なら1にする
             
+    # 全画面反転
+    def toggle_disp(self):
+        # 内部バッファの全ビットを反転
+        for i in range(len(self.gOled.buffer)):
+            self.gOled.buffer[i] ^= 0xFF
+            
     # 気温グラフ表示(中心Y=36±12 25℃±2.4℃)(気温グラフを先に描く事)
     def draw_tmp_chart(self, hist):
         for i in range(len(hist)):
@@ -584,6 +607,232 @@ class Monitor:
         self.gOled.show()
 
 
+    # 月齢付きアナログ時計描画
+    def draw_clock(self, moon_age):
+        oled = self.gOled
+
+        # 画面サイズ取得
+        w = oled.width
+        h = oled.height
+
+        # 中心座標と最大半径
+        cx = w // 2
+        cy = h // 2
+        r = (min(w, h) - 1) // 2
+
+        # 現在時刻取得
+        now = time.localtime()
+        hour = now[3]
+        minute = now[4]
+        second = now[5]
+
+        # 画面クリア
+        oled.fill(0)
+
+        # 月齢に応じた月を描画
+        self.draw_moon(cx, cy, r, moon_age)
+
+        # 針描画用バッファをクリア
+        self.hand_fb.fill(0)
+
+        # 文字盤の目盛り（12目盛り）
+        for i in range(12):
+            angle = i * math.pi / 6
+
+            x1 = cx + round((r - 4) * math.sin(angle))
+            y1 = cy - round((r - 4) * math.cos(angle))
+
+            x2 = cx + round((r - 2) * math.sin(angle))
+            y2 = cy - round((r - 2) * math.cos(angle))
+
+            self.hand_fb.line(x1, y1, x2, y2, 1)
+
+        # 時針の角度
+        hour_angle = (
+            hour % 12 + minute / 60 + second / 3600
+        ) * 30
+
+        # 分針の角度
+        minute_angle = (minute + second / 60) * 6
+
+        # 秒針の角度
+        second_angle = second * 6
+
+        # 針を専用バッファに描画
+        self.draw_hand(cx, cy, hour_angle, int(r * 0.50), 3)
+        self.draw_hand(cx, cy, minute_angle, int(r * 0.75), 2)
+        self.draw_hand(cx, cy, second_angle, int(r * 0.90), 1)
+
+        # 時計の中心点
+        self.hand_fb.ellipse(cx, cy, 2, 2, 1, True)
+
+        # 月の描画バッファと針のバッファをXOR合成
+        for i in range(len(oled.buffer)):
+            oled.buffer[i] ^= self.hand_buffer[i]
+
+        # 画面更新
+        oled.show()
+    
+    # 月齢に応じた月の描画
+    def draw_moon(self, cx, cy, r, moon_age):
+        oled = self.gOled
+
+        # 月齢を0～1の位相に変換
+        phase = (moon_age % self.MOON_PERIOD) / self.MOON_PERIOD
+
+        # 月の明暗境界を計算する係数
+        k = math.cos(2 * math.pi * phase)
+
+        # 満ちていく月か、欠けていく月かを判定
+        waxing = phase < 0.5
+
+        # 円を水平線単位で描画
+        for dy in range(-r, r + 1):
+
+            # 円の中心から左右端までの距離
+            dx = math.sqrt(r * r - dy * dy)
+
+            if waxing:
+                # 新月から満月：右側から明るくなる
+                left = k * dx
+                right = dx
+            else:
+                # 満月から新月：右側から暗くなる
+                left = -dx
+                right = -k * dx
+
+            # 描画開始位置と終了位置
+            x1 = cx + math.ceil(left)
+            x2 = cx + math.floor(right)
+
+            # 白い部分のみ描画
+            if x2 >= x1:
+                oled.hline(
+                    x1,
+                    cy + dy,
+                    x2 - x1 + 1,
+                    1
+                )
+
+        # 月の外周は常に白色で描画
+        # 新月でも時計の外周が見えるようにする
+        oled.ellipse(cx, cy, r, r, 1)    
+    
+    # 時計の針を専用バッファに描画
+    def draw_hand(self, cx, cy, angle, length, thickness=1):
+
+        # 12時方向を0度とする
+        rad = angle * math.pi / 180
+
+        sin_a = math.sin(rad)
+        cos_a = math.cos(rad)
+
+        # 針の先端座標
+        x = cx + round(length * sin_a)
+        y = cy - round(length * cos_a)
+
+        # 針の太さに応じて平行線を描画
+        for i in range(thickness):
+
+            # 針の中心を基準にオフセット
+            offset = i - thickness // 2
+
+            # 針に対して垂直方向のオフセット
+            dx = round(offset * cos_a)
+            dy = round(offset * sin_a)
+
+            self.hand_fb.line(
+                cx + dx,
+                cy + dy,
+                x + dx,
+                y + dy,
+                1
+            )    
+    
+    
+    
+    
+    
+    
+    # 画面表示
+    def disp(self, no):
+        now = self.gRtc.datetime()
+        if no == 0:
+            # 月齢表示
+            dsp_day = now[2]
+            moon_age = 0
+            if DBG_DSP == 1:
+                dsp_day = int(now[6] / 2)+1
+                moon_age = self.get_moon_phase(2025, 3, dsp_day)
+            else:
+                moon_age = self.get_moon_phase(now[0], now[1], now[2])
+            self.draw_clock(moon_age)
+            self.dsp_tm += 1
+            if self.dsp_tm > 10:
+                self.dsp_tm = 0
+                self.dsp_no += 1
+            
+        elif no == 1:    # 日時表示
+            # OLEDディスプレイに表示
+            #                111|1
+            # X|0012344567889012|2
+            # X|0864208642086420|8
+            #Y +----------------+
+            #00|MMMM DDDD WWWWWW|00
+            #08|MMMM/DDDD WWWWWW|08
+            #16|                |16
+            #24|            SSSS|24
+            #32|            SSSS|32
+            #40|HHHHHH  MMMMMM  |40
+            #48|HHHHHH::MMMMMM  |48
+            #56|HHHHHH::MMMMMM  |56
+            #64+----------------+64
+            self.gOled.fill(0)  # 画面クリア
+            self.draw_text_scaled(f"{now[1]:02}", 0, 0, scale=2)  # 月
+            self.draw_text_scaled("/", 32, 8, scale=1)             # /
+            self.draw_text_scaled(f"{now[2]:02}", 40, 0, scale=2)  # 日
+            s = f"{self.weekday[now[3]]}"
+            self.draw_text_scaled(s, 80, 0, scale=2)  # 曜
+            
+            self.draw_text_scaled(f"{now[4]:02}", 0, 40, scale=3)   # 時
+            self.draw_text_scaled(":", 48, 48, scale=2)             # :
+            self.draw_text_scaled(f"{now[5]:02}", 64, 40, scale=3)  # 分
+            self.draw_text_scaled(f"{now[6]:02}", 96, 24, scale=2)  # 秒
+            self.dsp_tm += 1
+            if self.dsp_tm > 10:
+                self.dsp_tm = 0
+                self.dsp_no += 1
+            
+        elif no == 2:    # 気圧温度表示
+            # OLEDディスプレイに表示
+            #                111|1
+            # X|0012344567889012|2
+            # X|0864208642086420|8
+            #Y +----------------+
+            #00|111222333444 hPa|00
+            #08|111222333444    |08
+            #16|              o |16
+            #24|               C|24
+            #32|22225555....9999|32
+            #40|22225555....9999|40
+            #48|22225555....9999|48
+            #56|22225555....9999|56
+            #64+----------------+64
+            self.gOled.fill(0)  # 画面クリア
+            # 気圧表示
+            self.draw_text_scaled(f"{self.pres:.0f}", 0, 0, scale=3)
+            self.gOled.text("hPa", 104, 0)
+            # 気温表示
+            self.draw_text_scaled(f"{self.temp:.1f}", 0, 32, scale=4)
+            self.gOled.text("o", 112,18)
+            self.gOled.text("C", 120,24)
+            self.dsp_tm += 1
+            if self.dsp_tm > 5:
+                self.dsp_tm = 0
+                self.dsp_no += 1
+
+        self.gOled.show()
+
     # HIST_TIME(s)ごとに履歴に保存
     def history(self):   
         self.cnt_tim += 1
@@ -601,25 +850,6 @@ class Monitor:
             self.sum_prs = 0.0
             gc.collect()  # ガベージコレクションを実行
             #print("MEM used:", gc.mem_free())
-
-    # メインループ
-    def main_loop(self):
-        while True:
-            self.set_led(0) # LED 点灯
-            time.sleep(0.5)
-
-            self.measure() # 測定
-
-            self.set_led(1) # LED 点滅
-            self.history() # 履歴保存
-            self.display() # 表示
-            time.sleep(0.4)
-            
-            # デバッグ用
-            if DBG_GRP == 1:
-                self.dbg_deg += 2
-                if self.dbg_deg >= 360:
-                    self.dbg_deg = 0
 
     def get_moon_phase(self, year, month, day):
         # 基準日 (新月の日)
@@ -673,10 +903,33 @@ class Monitor:
 
 
 
+    # メインループ
+    def main_loop(self):
+        while True:
+            self.set_led(0) # LED 点灯
+            time.sleep(0.5)
+
+            self.measure() # 測定
+
+            self.set_led(1) # LED 点滅
+            self.disp(self.dsp_no)
+            #self.history() # 履歴保存
+            #self.display() # 表示
+            time.sleep(0.4)
+            
+            if self.dsp_no >= MAX_DSP:
+                self.dsp_no = 0
+            
+            # デバッグ用
+            if DBG_GRP == 1:
+                self.dbg_deg += 2
+                if self.dbg_deg >= 360:
+                    self.dbg_deg = 0
+
 # メイン関数
 def main():
     monitor = Monitor()
-    monitor.set_led(-1)      # LED 消灯
+    monitor.set_led(-1)     # LED 消灯
     monitor.init_bmp280()   # BMP280初期設定
     monitor.dsp_first(str(monitor.i2cScan)) # 初期画面表示
     monitor.set_rtc()       # 時刻合わせ
