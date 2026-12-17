@@ -22,7 +22,6 @@ import math
 
 # debug
 DBG_GRP = 0     # グラフ表示ダミー HIST_TIMEも変更する
-DBG_DSP = 0     # LCDダミー表示
 #HIST_TIME = 1  # 履歴保存周期(s)
 HIST_TIME = 300 # 履歴保存周期(s)
 
@@ -43,7 +42,7 @@ DO_I2C_SCL = 25 # DOポート I2C SCL
 OLED_W = 128    # OLED幅
 OLED_H = 64     # OLED高さ
 GRP0 = 36       # グラフ0位置
-GRPY = 12       # グラフY幅
+GRPY = 30       # グラフY幅
 GRPXMIN = 0     # グラフX座標最小
 GRPXMAX = 127   # グラフX座標最大
 GRPYMIN = GRP0 - GRPY     # グラフY座標最小
@@ -52,12 +51,12 @@ GRP_Y0_TMP = 25   # グラフ中心気温
 GRP_Y0_PRS = 1015 # グラフ中心気圧
 GRP_A_TMP = 5     # グラフ傾き気温
 GRP_A_PRS = 1     # グラフ傾き気圧
-MAX_DSP = 3       # 画面数
+MAX_DSP = 4       # 画面数
 
 # モニタクラス
 class Monitor:
     def __init__(self):
-        self.dsp_no = 0         # 表示画面番号
+        self.dsp_no = 3         # 表示画面番号
         self.dsp_tm = 0         # 表示タイマ
         self.h_tmp = [0] * OLED_W # 気温履歴
         self.h_prs = [0] * OLED_W # 気圧履歴
@@ -328,7 +327,7 @@ class Monitor:
         for i in range(len(self.gOled.buffer)):
             self.gOled.buffer[i] ^= 0xFF
             
-    # 気温グラフ表示(中心Y=36±12 25℃±2.4℃)(気温グラフを先に描く事)
+    # 気温グラフ表示(中心Y=36±30 25℃±6℃)(気温グラフを先に描く事)
     def draw_tmp_chart(self, hist):
         for i in range(len(hist)):
             if hist[i] == 0:
@@ -342,7 +341,7 @@ class Monitor:
 
             self.gOled.vline(i, y, GRPYMAX-y, 1)
     
-    # 気圧グラフ表示(中心Y=36±12 1015±12hPa)
+    # 気圧グラフ表示(中心Y=36±30 1015±30hPa)
     def draw_prs_chart(self, hist):
         for i in range(len(hist)):
             if hist[i] == 0:
@@ -435,54 +434,18 @@ class Monitor:
     # X|0012344567889012|2
     # X|0864208642086420|8
     #Y +----------------+
-    #00|12/31(SUN)      |00
-    #08| @@ HHHH::MMMMSS|08
-    #16| @@ HHH::::MMM  |16
-    #24|~~~~~~~~~~~~~~~~|24 ←
-    #32|----------------|32 ←グラフエリア
-    #40|________________|40 ←
-    #48|2244..00 C    MU|48
-    #56|2244..00  1015Pa|56
+    #00|                |00
+    #08|                |08
+    #16|                |16
+    #24|25oC            |24
+    #32|----------------|32 ←中心線
+    #40|1150Pa          |40
+    #48|                |48
+    #56|                |56
     #64+----------------+64
-    def display(self):
-        self.gOled.fill(0)  # 画面クリア
-        # 位置確認用
-        if DBG_DSP == 1:
-            self.gOled.text("M", 112, 48) # 計測中
-            self.gOled.text("U", 120, 48) # 更新中
-        
-        # グラフエリアの仕切り
-        self.draw_base_line(GRPXMIN, GRPXMAX, GRPYMIN)
-        self.draw_base_line(GRPXMIN, GRPXMAX, GRPYMAX)
-        
-        now = self.gRtc.datetime()
-
-        # 月齢表示
-        dsp_day = now[2]
-        moon_age = 0
-        if DBG_DSP == 1:
-            dsp_day = int(now[6] / 2)+1
-            moon_age = self.get_moon_phase(2025, 3, dsp_day)
-        else:
-            moon_age = self.get_moon_phase(now[0], now[1], now[2])
-        
-
-        # 時刻表示
-        self.draw_text_scaled(":", 64, 8, scale=2)             # :
-        self.draw_text_scaled(f"{now[4]:02}", 32, 8, scale=2)  # 時
-        self.draw_text_scaled(f"{now[5]:02}", 80, 8, scale=2)  # 分
-        self.gOled.text(f"{now[6]:02}", 112, 8)                # 秒
-        
-        # 気温表示
-        self.draw_text_scaled(f"{self.temp:.1f}", 0, 48, scale=2)
-        self.draw_pattern(66, 48, self.ptn_Deg) # ℃
-        
+    def draw_hist(self):
         # 気温履歴
         self.draw_tmp_chart(self.h_tmp)
-        
-        # 気圧表示
-        self.gOled.text(f"{self.pres:.0f}", 84, 56)
-        self.draw_pattern(117, 56, self.ptn_hPa) # hPa
         
         # グラフ中央線
         self.draw_base_line(GRPXMIN, GRPXMAX, GRP0)
@@ -490,8 +453,14 @@ class Monitor:
         # 気圧履歴
         self.draw_prs_chart(self.h_prs)
 
-        self.gOled.show()
-
+        tmpy = 24+4-1
+        prsy = 40-4+1
+        self.gOled.fill_rect(0, tmpy, 8*2+10, 8, 0)
+        self.gOled.fill_rect(0, prsy, 8*4+16, 8, 0)
+        self.gOled.text(f"{GRP_Y0_TMP}", 0, tmpy) # グラフ中心気温
+        self.gOled.text(f"{GRP_Y0_PRS}", 0, prsy) # グラフ中心気圧
+        self.draw_pattern(16, tmpy, self.ptn_Deg) # ℃
+        self.draw_pattern(32, prsy, self.ptn_hPa) # hPa
 
     # 月齢付きアナログ時計描画
     def draw_clock(self, moon_age):
@@ -628,7 +597,14 @@ class Monitor:
                 y + dy,
                 1
             )    
-     
+
+    # 状態遷移
+    def sts_update(self, maxtime):
+        self.dsp_tm += 1
+        if self.dsp_tm > maxtime:
+            self.dsp_tm = 0
+            self.dsp_no += 1
+
     # 画面表示
     def disp(self, no):
         # 画面クリア
@@ -638,12 +614,7 @@ class Monitor:
         if no == 0:
             # 月齢表示
             dsp_day = now[2]
-            moon_age = 0
-            if DBG_DSP == 1:
-                dsp_day = int(now[6] / 2)+1
-                moon_age = self.get_moon_phase(2025, 3, dsp_day)
-            else:
-                moon_age = self.get_moon_phase(now[0], now[1], now[2])
+            moon_age = self.get_moon_phase(now[0], now[1], now[2])
             self.draw_clock(moon_age)
             
             # OLEDディスプレイに表示
@@ -672,11 +643,8 @@ class Monitor:
             self.gOled.text(f"{self.pres:.0f} ", 96, 56) # 気圧
             self.draw_pattern(112, 48, self.ptn_hPa)     # hPa
 
-            # 遷移用カウント
-            self.dsp_tm += 1
-            if self.dsp_tm > 10:
-                self.dsp_tm = 0
-                self.dsp_no += 1
+            # 状態遷移
+            self.sts_update(10)
             
         elif no == 1:    # 日時表示
             # OLEDディスプレイに表示
@@ -705,11 +673,8 @@ class Monitor:
             self.draw_text_scaled(f"{now[5]:02}", 64, 40, scale=3)  # 分
             self.draw_text_scaled(f"{now[6]:02}", 96, 24, scale=2)  # 秒
 
-            # 遷移用カウント
-            self.dsp_tm += 1
-            if self.dsp_tm > 10:
-                self.dsp_tm = 0
-                self.dsp_no += 1
+            # 状態遷移
+            self.sts_update(5)
             
         elif no == 2:    # 気圧温度表示
             # OLEDディスプレイに表示
@@ -735,19 +700,24 @@ class Monitor:
             self.gOled.text("o", 112,18)
             self.gOled.text("C", 120,24)
 
-            # 遷移用カウント
-            self.dsp_tm += 1
-            if self.dsp_tm > 5:
-                self.dsp_tm = 0
-                self.dsp_no += 1
+            # 状態遷移
+            self.sts_update(5)
+
+        elif no == 3:    # 履歴表示
+            self.draw_hist()
+
+            # 状態遷移
+            self.sts_update(5)
 
         self.gOled.show()
 
     # HIST_TIME(s)ごとに履歴に保存
-    def history(self):   
-        self.cnt_tim += 1
+    def history(self):
+        self.cnt_tim += 1 # 履歴保存用カウントをインクリメント
+        # 履歴保存タイミングになったら履歴を更新
         if self.cnt_tim > HIST_TIME:
             self.cnt_tim = 0
+            # 履歴をシフトして最新のデータを追加
             for i in range(OLED_W-1):
                 self.h_tmp[i] = self.h_tmp[i+1]
                 self.h_prs[i] = self.h_prs[i+1]
@@ -755,6 +725,8 @@ class Monitor:
             self.h_tmp[OLED_W-1] = self.sum_tmp / self.sum_cnt
             self.h_prs[OLED_W-1] = self.sum_prs / self.sum_cnt
             #print("hist:", sum_cnt, sum_tmp, sum_prs)
+            
+            # 合計値をリセット(履歴保存タイミングまでの平均を保存するので)
             self.sum_cnt = 0
             self.sum_tmp = 0.0
             self.sum_prs = 0.0
@@ -793,11 +765,10 @@ class Monitor:
             time.sleep(0.5)
 
             self.measure() # 測定
+            self.history() # 履歴保存
 
             self.set_led(1) # LED 点滅
-            self.disp(self.dsp_no)
-            #self.history() # 履歴保存
-            #self.display() # 表示
+            self.disp(self.dsp_no) # 画面表示
             time.sleep(0.4)
             
             if self.dsp_no >= MAX_DSP:
