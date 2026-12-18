@@ -56,7 +56,7 @@ MAX_DSP = 4       # 画面数
 # モニタクラス
 class Monitor:
     def __init__(self):
-        self.dsp_no = 3         # 表示画面番号
+        self.dsp_no = 0         # 表示画面番号
         self.dsp_tm = 0         # 表示タイマ
         self.h_tmp = [0] * OLED_W # 気温履歴
         self.h_prs = [0] * OLED_W # 気圧履歴
