@@ -37,6 +37,7 @@ DO_LED1 = 14    # DOポートLED1
 DO_LED2 = 12    # DOポートLED2
 DO_I2C_SDA = 26 # DOポート I2C SDA
 DO_I2C_SCL = 25 # DOポート I2C SCL
+DI_SW = 33      # DIポート スイッチ
 
 
 OLED_W = 128    # OLED幅
@@ -65,6 +66,7 @@ class Monitor:
         self.sum_prs = 0.0      # 気圧集計
         self.cnt_tim = 0        # 履歴保存カウンタ
         self.dbg_deg = 0        # デバッグ用角度
+        self.oldsw = 1          # スイッチ状態の初期値
         
         self.weekday = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] # 曜日
 
@@ -131,7 +133,8 @@ class Monitor:
         # LED Pin定義
         self.pin_led1 = Pin(DO_LED1, Pin.OUT)
         self.pin_led2 = Pin(DO_LED2, Pin.OUT)
-        
+        self.pin_sw = Pin(DI_SW, Pin.IN, Pin.PULL_UP)
+
         # I2C定義
         self.i2c_sda = Pin(DO_I2C_SDA, Pin.OUT, Pin.PULL_UP)
         self.i2c_scl = Pin(DO_I2C_SCL, Pin.OUT, Pin.PULL_UP)
@@ -791,8 +794,20 @@ class Monitor:
         #print(f"{year}/{month:2}/{day:2} 月齢{lunar_phase:.2f}")
         return lunar_phase
 
+    # 強制画面変更SW
+    def chk_sw(self):
+        sw = self.pin_sw.value()
+        if sw == 0:
+            self.toggle_disp()
+            self.dsp_tm = 0
+            self.dsp_no += 1
+            if self.dsp_no >= MAX_DSP:
+                self.dsp_no = 0
+            self.gOled.show()
+
     # メインループ
     def main_loop(self):
+        oldsw = self.pin_sw.value()
         while True:
             self.set_led(0) # LED 点灯
             time.sleep(0.5)
@@ -800,8 +815,11 @@ class Monitor:
             self.measure() # 測定
             self.history() # 履歴保存
 
-            self.set_led(1) # LED 点滅
-            self.disp(self.dsp_no) # 画面表示
+            # 強制画面番号変更SW
+            self.chk_sw()  # スイッチ状態をチェック
+
+            self.set_led(1)         # LED 点滅
+            self.disp(self.dsp_no)  # 画面表示
             time.sleep(0.4)
             
             if self.dsp_no >= MAX_DSP:
