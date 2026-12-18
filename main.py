@@ -99,6 +99,32 @@ class Monitor:
             '------------------'
         ]
 
+        self.ptn_Up = [        # 上昇
+            '--------*-------',
+            '-------***------',
+            '------*****-----',
+            '-----*******----',
+            '----*********---',
+            '---***********--',
+            '--*************-',
+            '-------***------',
+            '-------***------',
+            '-------***------'
+        ]
+
+        self.ptn_Down = [        # 下降
+            '-------***------',
+            '-------***------',
+            '-------***------',
+            '--*************-',
+            '---***********--',
+            '----*********---',
+            '-----*******----',
+            '------*****-----',
+            '-------***------',
+            '--------*-------'
+        ]
+
         # リアルタイムクロック
         self.gRtc = RTC()
         
@@ -634,27 +660,30 @@ class Monitor:
             # X|0012344567889012|2
             # X|0864208642086420|8
             #Y +----------------+
-            #00|MMMM DDDD WWWWWW|00
-            #08|MMMM/DDDD WWWWWW|08
+            #00|MMMM DDDD (WWW) |00
+            #08|MMMM/DDDD       |08
             #16|                |16
-            #24|            SSSS|24
-            #32|            SSSS|32
+            #24|HHHHHH  MMMMMM  |24
+            #32|HHHHHH::MMMMMM  |32
             #40|HHHHHH  MMMMMM  |40
-            #48|HHHHHH::MMMMMM  |48
-            #56|HHHHHH  MMMMMM  |56
+            #48|              SS|48
+            #56|================|56
             #64+----------------+64
             self.gOled.fill(0)  # 画面クリア
             self.draw_text_scaled(f"{now[1]:02}", 0, 0, scale=2)   # 月
             self.draw_text_scaled("/", 32, 4, scale=1)             # /
             self.draw_text_scaled(f"{now[2]:02}", 40, 0, scale=2)  # 日
-            s = f"{self.weekday[now[3]]}"
-            self.draw_text_scaled(s, 80, 0, scale=2)  # 曜
+            s = f"({self.weekday[now[3]]})"
+            self.draw_text_scaled(s, 80, 0, scale=1)  # 曜
             
-            self.draw_text_scaled(f"{now[4]:02}", 0, 40, scale=3)   # 時
-            self.draw_text_scaled(":", 48, 44, scale=2)             # :
-            self.draw_text_scaled(f"{now[5]:02}", 64, 40, scale=3)  # 分
-            self.draw_text_scaled(f"{now[6]:02}", 96, 24, scale=2)  # 秒
-
+            self.draw_text_scaled(f"{now[4]:02}", 0, 24, scale=3)   # 時
+            self.draw_text_scaled(":", 48, 28, scale=2)             # :
+            self.draw_text_scaled(f"{now[5]:02}", 64, 24, scale=3)  # 分
+            self.draw_text_scaled(f"{now[6]:02}", 112, 48, scale=1) # 秒
+            self.gOled.fill_rect(0, 56+2, now[6]*2, 4, 1)  # 秒バー
+            for x in range(0, OLED_W, 10*2):
+                self.gOled.vline(x, 56+2, 4, 0 if x < now[6]*2 else 1)
+            
             # 状態遷移
             self.sts_update(5)
             
@@ -665,22 +694,39 @@ class Monitor:
             # X|0864208642086420|8
             #Y +----------------+
             #00|111222333444 hPa|00
-            #08|111222333444    |08
-            #16|              o |16
-            #24|               C|24
-            #32|22225555....9999|32
-            #40|22225555....9999|40
-            #48|22225555....9999|48
-            #56|22225555....9999|56
+            #08|111222333444  / |08
+            #16|111222333444 /  |16
+            #24|                |24
+            #32|             o  |32
+            #40|222555...999  C |40
+            #48|222555...999 \  |48
+            #56|222555...999  \ |56
             #64+----------------+64
             self.gOled.fill(0)  # 画面クリア
             # 気圧表示
             self.draw_text_scaled(f"{self.pres:.0f}", 0, 0, scale=3)
             self.gOled.text("hPa", 104, 0)
+            oldpres = round(self.h_prs[OLED_W-1], 0)
+            pres = round(self.pres, 0)
+            if oldpres != 0:
+                if pres > oldpres:
+                    self.draw_pattern(104, 12, self.ptn_Up)   # ↑
+                elif pres < oldpres:
+                    self.draw_pattern(104, 12, self.ptn_Down) # ↓
+            #self.gOled.text(f"{oldpres:.0f}", 0, 24)
+    
             # 気温表示
-            self.draw_text_scaled(f"{self.temp:.1f}", 0, 32, scale=4)
-            self.gOled.text("o", 112,18)
-            self.gOled.text("C", 120,24)
+            self.draw_text_scaled(f"{self.temp:.1f}", 0, 40, scale=3)
+            self.gOled.text("o", 104, 36)
+            self.gOled.text("C", 112, 40)
+            oldtemp = round(self.h_tmp[OLED_W-1], 1)
+            temp = round(self.temp, 1)
+            if oldtemp != 0:
+                if temp > oldtemp:
+                    self.draw_pattern(104, 52, self.ptn_Up)   # ↑
+                elif temp < oldtemp:
+                    self.draw_pattern(104, 52, self.ptn_Down) # ↓
+            #self.gOled.text(f"{oldtemp:.1f}", 0, 32)
 
             # 状態遷移
             self.sts_update(5)
@@ -696,6 +742,11 @@ class Monitor:
     # HIST_TIME(s)ごとに履歴に保存
     def history(self):
         self.cnt_tim += 1 # 履歴保存用カウントをインクリメント
+
+        # データが全くない時はタイムアップした事にしていったん履歴に入れる
+        if self.h_tmp[OLED_W-1] == 0:
+            self.cnt_tim = HIST_TIME + 1
+
         # 履歴保存タイミングになったら履歴を更新
         if self.cnt_tim > HIST_TIME:
             self.cnt_tim = 0
