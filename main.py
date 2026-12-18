@@ -390,31 +390,13 @@ class Monitor:
         # 測定が完了していなかったら結果表示しない(sleep(0.05)で計測中にならない)
         fmes = True
         fupd = True
-        flgdsp = 0
         while True:
             fmes = self.gBmp.is_measuring  # True:計測中
             fupd = self.gBmp.is_updating   # True:更新中
             if (fmes or fupd) == False:
                 break
-            
-            flg = fmes * 10 + fupd
-            if flgdsp != flg:
-                flgdsp = flg
-                self.gOled.fill_rect(68, 56, 8, 16, 0)  # 0で黒く塗りつぶしてクリア
-                if fmes == True:
-                    self.gOled.text("M", 112, 48) # 計測中
-
-                if fupd == True:
-                    self.gOled.text("U", 120, 48) # 更新中
-                
-                self.gOled.show()
-
             time.sleep(0.05)
         
-        if flgdsp != 0:
-            self.gOled.fill_rect(68, 56, 8, 16, 0)  # 0で黒く塗りつぶしてクリア
-            self.gOled.show()
-
         # 測定値取得
         self.temp = self.gBmp.temperature     # Tempture(C)
         self.pres = self.gBmp.pressure / 100  # Pressure(Pa)/100 = hPa
@@ -659,17 +641,17 @@ class Monitor:
             #32|            SSSS|32
             #40|HHHHHH  MMMMMM  |40
             #48|HHHHHH::MMMMMM  |48
-            #56|HHHHHH::MMMMMM  |56
+            #56|HHHHHH  MMMMMM  |56
             #64+----------------+64
             self.gOled.fill(0)  # 画面クリア
-            self.draw_text_scaled(f"{now[1]:02}", 0, 0, scale=2)  # 月
-            self.draw_text_scaled("/", 32, 8, scale=1)             # /
+            self.draw_text_scaled(f"{now[1]:02}", 0, 0, scale=2)   # 月
+            self.draw_text_scaled("/", 32, 4, scale=1)             # /
             self.draw_text_scaled(f"{now[2]:02}", 40, 0, scale=2)  # 日
             s = f"{self.weekday[now[3]]}"
             self.draw_text_scaled(s, 80, 0, scale=2)  # 曜
             
             self.draw_text_scaled(f"{now[4]:02}", 0, 40, scale=3)   # 時
-            self.draw_text_scaled(":", 48, 48, scale=2)             # :
+            self.draw_text_scaled(":", 48, 44, scale=2)             # :
             self.draw_text_scaled(f"{now[5]:02}", 64, 40, scale=3)  # 分
             self.draw_text_scaled(f"{now[6]:02}", 96, 24, scale=2)  # 秒
 
